@@ -297,6 +297,7 @@ class _ChatChecks:
         self.assertEqual(body["messages"], self.MESSAGES)
         self.assertEqual(body["temperature"], 0.0)
         self.assertEqual(body["response_format"], {"type": "json_object"})
+        self.assertNotIn("reasoning_effort", body)
 
     def test_openai_chat_strips_vendor_prefix_from_reference(self):
         requests = []
@@ -305,6 +306,34 @@ class _ChatChecks:
         body = json.loads(requests[0].content)
         self.assertEqual(body["model"], "gpt-6-luna")
         self.assertEqual(requests[0].url.path, "/v1/chat/completions")
+
+    def test_openai_chat_disables_reasoning_while_keeping_temperature_and_format(self):
+        requests = []
+        self.chat("openai", None, requests)
+
+        body = json.loads(requests[0].content)
+        self.assertEqual(body["temperature"], 0.0)
+        self.assertEqual(body["response_format"], {"type": "json_object"})
+        self.assertEqual(body["reasoning_effort"], "none")
+
+    def test_openai_chat_leaves_reasoning_untouched_for_default_temperature(self):
+        requests = []
+
+        def respond(request):
+            requests.append(request)
+            return _chat_completion_response()
+
+        client = OpenAI(
+            api_key="test-key",
+            http_client=httpx.Client(transport=httpx.MockTransport(respond)),
+        )
+        gw = LLMGateway(client=client, host="openai")
+        gw.chat("openai/gpt-6-luna", self.MESSAGES)
+        client.close()
+
+        body = json.loads(requests[0].content)
+        self.assertNotIn("reasoning_effort", body)
+        self.assertNotIn("temperature", body)
 
     def test_openai_chat_fails_fast_on_foreign_vendor_without_http_call(self):
         requests = []

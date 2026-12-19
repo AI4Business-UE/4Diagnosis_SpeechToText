@@ -186,10 +186,15 @@ class LLMGateway:
     ):
         """Wysyła żądanie czatu do aktywnego Hosta.
 
-        Kształt żądania czatu jest wspólny dla obu Hostów — różni się jedynie
-        rozwiązywanie referencji Modelu.
+        Na Hoście OpenAI przy jawnej, niedomyślnej temperaturze (np. `0`)
+        wyłączamy rozumowanie (`reasoning_effort="none"`), żeby model
+        akceptował żądaną temperaturę. Na Hoście OpenRouter kształt żądania
+        pozostaje bez zmian — różni się jedynie rozwiązywanie referencji
+        Modelu.
         """
         kwargs: dict = {"model": self.resolve_model_ref(model_ref), "messages": messages}
+        if self.host == OPENAI_HOST and temperature is not None and temperature != 1:
+            kwargs["reasoning_effort"] = "none"
         if temperature is not None:
             kwargs["temperature"] = temperature
         if response_format is not None:
