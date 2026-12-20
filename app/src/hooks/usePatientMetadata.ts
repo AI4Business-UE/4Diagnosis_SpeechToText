@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { WebSocketOutgoingMessage } from "../types/websocket";
 import { METADATA_KEYS, MetadataKey, PatientMetadata } from "../types/metadata";
-import { createMetadataMessage, createMetadataUpdateMessage } from "../utils/messages";
+import { recrodingMessageController } from "@/lib/controllers/RecordingMessageController";
 import { wsManager } from "@/lib/managers/WebSocketConnectionManager";
 
 export const normalizeMetadataScope = <K extends MetadataKey>(
@@ -80,7 +79,6 @@ const persistPatientMetadata = (metadata: Partial<PatientMetadata>) => {
 const loadPatientMetadata = <K extends MetadataKey>(
   fields: readonly K[]
 ): Record<K, string> => {
-  removeLegacyPatientMetadata();
   const stored = readStoredPatientMetadata();
   const initialMetadata = createEmptyMetadata(fields);
   for (const field of fields) {
@@ -101,28 +99,32 @@ export default function usePatientMetadata<K extends MetadataKey = MetadataKey>(
     loadPatientMetadata(scope)
   );
 
-  const sendMessage = useCallback((message: WebSocketOutgoingMessage) => {
-    try {
-      wsManager.sendMessage(message);
-    } catch (e) {
-      // intentionally pass through to ignore connection errors
-    }
-  }, []);
-
   const metadataRef = useRef(metadata);
   metadataRef.current = metadata;
 
+  const getSyncMetadata = useCallback((): Partial<PatientMetadata> => {
+    const syncMetadata: Partial<PatientMetadata> = { ...readStoredPatientMetadata() };
+    for (const field of scope) {
+      syncMetadata[field] = metadataRef.current[field] ?? "";
+    }
+    return syncMetadata;
+  }, [scope]);
+
+  useEffect(() => {
+    removeLegacyPatientMetadata();
+  }, []);
+
   useEffect(() => {
     const syncMetadata = async () => {
-      sendMessage(createMetadataMessage(metadataRef.current));
+      recrodingMessageController.sendMetadata(getSyncMetadata());
     };
 
     wsManager.subscribeToClass("open", syncMetadata);
     if (wsManager.getSnapshot().isConnected) {
-      sendMessage(createMetadataMessage(metadataRef.current));
+      recrodingMessageController.sendMetadata(getSyncMetadata());
     }
     return () => wsManager.deleteSubscriptionToClass("open", syncMetadata);
-  }, [sendMessage]);
+  }, [getSyncMetadata]);
 
   const updateField = useCallback(
     (field: MetadataKey, value: string) => {
@@ -135,11 +137,11 @@ export default function usePatientMetadata<K extends MetadataKey = MetadataKey>(
           value
         ) as Record<K, string>;
         persistPatientMetadata(newMetadata);
-        sendMessage(createMetadataUpdateMessage(newMetadata));
+        recrodingMessageController.sendMetadataUpdate(newMetadata);
         return newMetadata;
       });
     },
-    [scope, sendMessage]
+    [scope]
   );
 
   const clearDescriptionField = useCallback(() => {
@@ -152,5 +154,6 @@ export default function usePatientMetadata<K extends MetadataKey = MetadataKey>(
     updateField,
     clearDescriptionField,
     setDescription: (description: string) => updateField("description", description),
+    getSyncMetadata,
   };
 };

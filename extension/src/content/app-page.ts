@@ -1,5 +1,6 @@
 import { sendMessageToRuntime } from "../shared/chrome-api";
 import { errorReport } from "../core/report-builder";
+import { hasMissingReceiver, isExtensionContextInvalidated } from "../shared/messaging-errors";
 import {
   TRANSFER_CHANNEL,
   TRANSFER_CONTRACT_VERSION,
@@ -35,18 +36,21 @@ async function relayRequest(request: TransferRequestMessage): Promise<void> {
       metadata: request.metadata,
       fields: request.fields,
     });
-  } catch {
+  } catch (error) {
     // Both synchronous throws and rejected promises occur when the extension
     // was reloaded while this content script stayed in the page. Answer on the
     // contract channel so the app resets pending state without waiting for the
     // watchdog (ADR-0002).
+    const extensionUnavailable =
+      isExtensionContextInvalidated(error) || hasMissingReceiver(error);
     postTransferResult(
       errorReport({
         transferId: request.transferId,
         timestamp: new Date().toISOString(),
         durationMs: 0,
-        detail:
-          "Rozszerzenie zostało przeładowane. Odśwież stronę źródłową i spróbuj ponownie.",
+        detail: extensionUnavailable
+          ? "Rozszerzenie zostało przeładowane. Odśwież stronę źródłową i spróbuj ponownie."
+          : "Nie udało się przekazać żądania Transfer do rozszerzenia. Spróbuj ponownie.",
       }),
     );
   }

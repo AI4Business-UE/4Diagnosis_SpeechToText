@@ -1,11 +1,15 @@
-import { WebSocketIncomingMessage } from "@/types/websocket";
+import { WebSocketIncomingMessage, WebSocketOutgoingMessage } from "@/types/websocket";
 import { GenericManager } from "../managers/GenericManager";
 import { wsManager } from "../managers/WebSocketConnectionManager";
 import { audioStreamManager } from "../managers/AudioStreamManager";
 import { RecordingControllerState, ConnectionState, RecordingState } from "@/types/recordingState";
 import { errorBus } from "../managers/ErrorBus";
 import { PatientMetadata } from "@/types/metadata";
-import { createRecordingStartMessage } from "@/utils/messages";
+import {
+    createMetadataMessage,
+    createMetadataUpdateMessage,
+    createRecordingStartMessage,
+} from "@/utils/messages";
 
 class RecordingMessageController extends EventTarget implements GenericManager {
     private state: RecordingControllerState = {
@@ -158,9 +162,25 @@ class RecordingMessageController extends EventTarget implements GenericManager {
         }
     }
 
+    private sendMessageSafely = (message: WebSocketOutgoingMessage) => {
+        try {
+            wsManager.sendMessage(message);
+        } catch {
+            // Connection may not be ready yet; connection-open sync covers it.
+        }
+    }
+
+    public sendMetadata = (metadata: Partial<PatientMetadata>) => {
+        this.sendMessageSafely(createMetadataMessage(metadata));
+    }
+
+    public sendMetadataUpdate = (metadata: Partial<PatientMetadata>) => {
+        this.sendMessageSafely(createMetadataUpdateMessage(metadata));
+    }
+
     public startRecording = (metadata?: Partial<PatientMetadata>) => {
         if (this.state.recordingState === 'idle' && this.state.connectionState === 'connected') {
-            wsManager.sendMessage(createRecordingStartMessage(metadata ?? {}));
+            this.sendMessageSafely(createRecordingStartMessage(metadata ?? {}));
             return;
         }
     }
