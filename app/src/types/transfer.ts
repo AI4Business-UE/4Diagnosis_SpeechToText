@@ -1,4 +1,4 @@
-import type { PatientMetadata } from "./metadata";
+import type { MetadataKey, PatientMetadata } from "./metadata";
 
 /**
  * App <-> Transfer extension contract, duplicated from
@@ -6,12 +6,12 @@ import type { PatientMetadata } from "./metadata";
  * Keep both sides in sync; the `version` guards drift.
  */
 export const TRANSFER_CHANNEL = "rx-transfer";
-export const TRANSFER_CONTRACT_VERSION = 1;
+export const TRANSFER_CONTRACT_VERSION = 2;
 
 export type TransferFieldStatus = "filled" | "not_found" | "failed";
 
 export type TransferFieldResult = {
-  field: keyof PatientMetadata;
+  field: MetadataKey;
   status: TransferFieldStatus;
   strategy?: "selector" | "label";
   detail?: string;
@@ -32,7 +32,8 @@ export type TransferRequestMessage = {
   version: number;
   type: "transfer-request";
   transferId: string;
-  metadata: PatientMetadata;
+  metadata: Partial<PatientMetadata>;
+  fields: MetadataKey[];
 };
 
 export type TransferResultMessage = {

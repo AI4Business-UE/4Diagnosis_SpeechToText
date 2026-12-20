@@ -9,12 +9,13 @@ type Keyword = { id: number; text: string };
 
 let catalog: Keyword[];
 
-function renderCatalog() {
+function renderCatalog(state?: { from?: string }) {
   return render(
-    <MemoryRouter initialEntries={["/keywords"]}>
+    <MemoryRouter initialEntries={[{ pathname: "/keywords", state }]}>
       <Routes>
         <Route path="/keywords" element={<KeywordDictionary />} />
-        <Route path="/record-description" element={<h1>Nagrywanie</h1>} />
+        <Route path="/record-description" element={<h1>Nagrywanie opisu badania</h1>} />
+        <Route path="/record-macroscopic" element={<h1>Nagrywanie opisu makroskopowego</h1>} />
       </Routes>
     </MemoryRouter>,
   );
@@ -58,7 +59,7 @@ describe("KeywordDictionary", () => {
     vi.unstubAllGlobals();
   });
 
-  it("filters without Polish diacritics and navigates back to recording", async () => {
+  it("filters without Polish diacritics and falls back to the macroscopic form", async () => {
     const user = userEvent.setup();
     renderCatalog();
 
@@ -67,7 +68,16 @@ describe("KeywordDictionary", () => {
     expect(screen.getByText("Żółciak")).toBeTruthy();
 
     await user.click(screen.getByRole("link", { name: "Wróć do nagrywania" }));
-    expect(await screen.findByRole("heading", { name: "Nagrywanie" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Nagrywanie opisu makroskopowego" })).toBeTruthy();
+  });
+
+  it("returns to the recording form the user came from", async () => {
+    const user = userEvent.setup();
+    renderCatalog({ from: "/record-description" });
+
+    await screen.findByText("Żółciak");
+    await user.click(screen.getByRole("link", { name: "Wróć do nagrywania" }));
+    expect(await screen.findByRole("heading", { name: "Nagrywanie opisu badania" })).toBeTruthy();
   });
 
   it("sorts the catalog using Polish alphabetical rules", async () => {

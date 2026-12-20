@@ -1,5 +1,5 @@
 import { ArrowLeft, Plus, Search } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { useState, type FormEvent } from "react";
 
 import { Button } from "@/ui/components/button";
@@ -8,7 +8,16 @@ import useKeywordCatalog, { type KeywordEntry } from "@/hooks/useKeywordCatalog"
 import useKeywordSearch from "@/hooks/useKeywordSearch";
 import { Keyword } from "../components/Keyword";
 
+const RECORDING_PATHS = ["/record-description", "/record-macroscopic"];
+const DEFAULT_RECORDING_PATH = "/record-macroscopic";
+
 export default function KeywordDictionary() {
+  const location = useLocation();
+  const state = location.state as { from?: unknown } | null;
+  const backTo =
+    typeof state?.from === "string" && RECORDING_PATHS.includes(state.from)
+      ? state.from
+      : DEFAULT_RECORDING_PATH;
   const { keywords, error, isLoading, create, update, remove } = useKeywordCatalog();
   const { query, setQuery, visibleKeywords } = useKeywordSearch(keywords);
   const [newKeyword, setNewKeyword] = useState("");
@@ -32,7 +41,7 @@ export default function KeywordDictionary() {
     <main className="min-h-screen w-full bg-gradient-to-br from-blue-50 to-indigo-100 p-4 sm:p-8">
       <div className="mx-auto w-full max-w-4xl">
         <Link
-          to="/record-description"
+          to={backTo}
           className="mb-6 inline-flex items-center gap-2 rounded-md px-2 py-2 text-blue-800 hover:bg-white/70 focus-visible:outline focus-visible:outline-2"
         >
           <ArrowLeft size={18} />

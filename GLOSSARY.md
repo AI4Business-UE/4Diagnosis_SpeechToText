@@ -16,6 +16,10 @@ _Avoid_: Per-recording vocabulary, Dictionary (in English prose)
 The five facts describing one examination recording: examined organ, patient full name, age, PESEL and examination description.
 _Avoid_: Form data, patient data
 
+**Macroscopic Description Form**:
+The recording page variant that exposes only the examination description field, labelled *Opis makroskopowy*, alongside the shared recording and Transfer controls; it neither renders nor tracks the other Patient Metadata fields.
+_Avoid_: Second form, macro form
+
 **Transfer**:
 A one-time hand-off of Patient Metadata values into a Target Page's form, leaving the form unsubmitted for human review.
 _Avoid_: Migration, sync, save

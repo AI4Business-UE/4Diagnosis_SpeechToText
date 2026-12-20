@@ -12,7 +12,7 @@ export type WebSocketOutgoingMessage = {
     | "error";
   data?: any;
   text?: string;
-  metadata?: PatientMetadata;
+  metadata?: Partial<PatientMetadata>;
   control?: string;
 }; 
 
@@ -30,4 +30,4 @@ export type WebSocketIncomingMessage = {
   ack?: boolean;
   transcription?: string;
   formData?: WebSocketFormData
-};
+}

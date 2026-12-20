@@ -1,95 +1,103 @@
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { WebSocketOutgoingMessage } from "../types/websocket";
-import { PatientMetadata } from "../types/metadata";
+import { METADATA_KEYS, MetadataKey, PatientMetadata } from "../types/metadata";
 import { createMetadataUpdateMessage } from "../utils/messages";
 import { wsManager } from "@/lib/managers/WebSocketConnectionManager";
 
-export const createEmptyMetadata = (): PatientMetadata => ({
-  organ: "",
-  name: "",
-  age: "",
-  pesel: "",
-  description: "",
-});
+export const normalizeMetadataScope = <K extends MetadataKey>(
+  fields?: readonly K[]
+): readonly K[] => fields ?? (METADATA_KEYS as unknown as readonly K[]);
 
-export const updateMetadataField = (
-  metadata: PatientMetadata,
-  field: keyof PatientMetadata,
+export const createEmptyMetadata = <K extends MetadataKey = MetadataKey>(
+  fields: readonly K[] = METADATA_KEYS as unknown as readonly K[]
+): Record<K, string> => {
+  const entries = fields.map((field) => [field, ""]);
+  return Object.fromEntries(entries) as Record<K, string>;
+};
+
+export const updateMetadataField = <T extends Partial<PatientMetadata>>(
+  metadata: T,
+  field: keyof T & MetadataKey,
   value: string
-): PatientMetadata => ({
+): T => ({
   ...metadata,
   [field]: value,
 });
 
-export const clearDescription = (metadata: PatientMetadata): PatientMetadata =>
+export const clearDescription = (metadata: Partial<PatientMetadata>): Partial<PatientMetadata> =>
   updateMetadataField(metadata, "description", "");
 
 const PATIENT_META_KEY = 'selectedPatient';
 
-const updatePatientStoredMetadata = (metadata: PatientMetadata, value: string) => {
-  localStorage.setItem(PATIENT_META_KEY, JSON.stringify(metadata));
-}
+const loadPatientMetadata = <K extends MetadataKey>(
+  fields: readonly K[]
+): Record<K, string> => {
+  const savedPatient = localStorage.getItem(PATIENT_META_KEY);
+  if (!savedPatient) {
+    console.log('No patient data found in localStorage, using empty metadata');
+    return createEmptyMetadata(fields);
+  }
 
-const clearPatientStoredMetadata = () => {
-  localStorage.removeItem(PATIENT_META_KEY);
-};
-
-export default function usePatientMetadata() {
-  const [metadata, setMetadata] = useState<PatientMetadata>(() => {
-    // Pobierz dane pacjenta z localStorage
-    const savedPatient = localStorage.getItem(PATIENT_META_KEY);
-    if (savedPatient) {
-      try {
-        const patient = JSON.parse(savedPatient);
-        const initialMetadata = {
-          organ: patient.organ,
-          name: patient.name,
-          age: patient.age ?? "",
-          pesel: patient.pesel || "",
-          description: patient.description,
-        };
-        return initialMetadata;
-      } catch (error) {
-        console.error('Error parsing patient data:', error);
+  try {
+    const patient = JSON.parse(savedPatient) as Partial<PatientMetadata>;
+    const initialMetadata = createEmptyMetadata(fields);
+    for (const field of fields) {
+      const value = patient[field];
+      if (value !== undefined && value !== null) {
+        initialMetadata[field] = String(value) as Record<K, string>[K];
       }
     }
-    console.log('No patient data found in localStorage, using empty metadata');
-    return createEmptyMetadata();
-  });
+    return initialMetadata;
+  } catch (error) {
+    console.error('Error parsing patient data:', error);
+    return createEmptyMetadata(fields);
+  }
+};
+
+export default function usePatientMetadata<K extends MetadataKey = MetadataKey>(
+  fields?: readonly K[]
+) {
+  const scope = useMemo(
+    () => Array.from(new Set(normalizeMetadataScope(fields))),
+    [fields]
+  );
+
+  const [metadata, setMetadata] = useState<Record<K, string>>(() =>
+    loadPatientMetadata(scope)
+  );
 
   const sendMessage = useCallback((message: WebSocketOutgoingMessage) => {
     try {
       wsManager.sendMessage(message);
     } catch (e) {
-      // intentionall pass through to ignore connection errors;
+      // intentionally pass through to ignore connection errors
     }
   }, []);
 
   const updateField = useCallback(
-    (field: keyof PatientMetadata, value: string) => {
+    (field: MetadataKey, value: string) => {
+      if (!scope.includes(field as K)) return;
+
       setMetadata((prevMetadata) => {
-        const newMetadata = updateMetadataField(prevMetadata, field, value);
+        const newMetadata = updateMetadataField(
+          prevMetadata,
+          field as keyof Record<K, string> & MetadataKey,
+          value
+        ) as Record<K, string>;
         sendMessage(createMetadataUpdateMessage(newMetadata));
-        // updatePatientStoredMetadata(newMetadata, value);
         return newMetadata;
       });
-
     },
-    [sendMessage]
+    [scope, sendMessage]
   );
 
   const clearDescriptionField = useCallback(() => {
-    setMetadata((prevMetadata) => {
-      const newMetadata = clearDescription(prevMetadata);
-      sendMessage(createMetadataUpdateMessage(newMetadata));
-      return newMetadata;
-    });
-
-    //clearPatientStoredMetadata();
-  }, [sendMessage]);
+    updateField("description", "");
+  }, [updateField]);
 
   return {
     metadata,
+    fields: scope,
     updateField,
     clearDescriptionField,
     setDescription: (description: string) => updateField("description", description),

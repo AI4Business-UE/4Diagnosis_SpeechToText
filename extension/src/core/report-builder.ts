@@ -1,4 +1,5 @@
 import type { FieldResult, TransferReport } from "../shared/report";
+import { requestedMetadataKeys, type MetadataKey } from "../shared/metadata";
 
 type ReportInput = {
   transferId: string;
@@ -6,6 +7,8 @@ type ReportInput = {
   durationMs: number;
   targetUrl?: string;
   results: FieldResult[];
+  /** When present, only these requested fields may appear in the report. */
+  fields?: readonly MetadataKey[];
 };
 
 /**
@@ -15,7 +18,11 @@ type ReportInput = {
  * values can never leak into a report or its history.
  */
 export function buildReport(input: ReportInput): TransferReport {
-  const fields = input.results.map(normalizeFieldResult);
+  const allowed = input.fields ? new Set(requestedMetadataKeys(input.fields)) : null;
+  const results = allowed
+    ? input.results.filter((result) => allowed.has(result.field))
+    : input.results;
+  const fields = results.map(normalizeFieldResult);
   const filled = fields.filter((field) => field.status === "filled").length;
   const overall = filled === 0 ? "error" : filled === fields.length ? "ok" : "partial";
 

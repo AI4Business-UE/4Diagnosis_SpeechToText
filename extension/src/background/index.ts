@@ -8,6 +8,7 @@ import {
   matchesUrlPattern,
   type TransferConfig,
 } from "../shared/config";
+import { isMetadataKey, requestedMetadataKeys } from "../shared/metadata";
 import type { FieldResult, TransferReport } from "../shared/report";
 import { buildReport, errorReport } from "../core/report-builder";
 import { queryTabsByUrl, sendMessageToTab, storageGet, storageSet } from "../shared/chrome-api";
@@ -44,6 +45,16 @@ async function handleRequest(
     return;
   }
 
+  if (
+    !Array.isArray(request.fields) ||
+    request.fields.length === 0 ||
+    !request.fields.every(isMetadataKey)
+  ) {
+    await fail("Nieprawidłowe żądanie Transfer");
+    return;
+  }
+  const fields = requestedMetadataKeys(request.fields);
+
   const config = await loadConfig();
   const profile = activeProfile(config);
   if (!profile) {
@@ -76,6 +87,7 @@ async function handleRequest(
         transferId,
         metadata: request.metadata,
         mapping: profile.mapping,
+        fields,
       }),
       timeout("Strona docelowa nie odpowiada"),
     ])) as { results: FieldResult[] };
@@ -86,6 +98,7 @@ async function handleRequest(
       durationMs: Date.now() - startedAt,
       targetUrl: targetTab.url,
       results: response.results,
+      fields,
     });
   } catch {
     report = errorReport({

@@ -85,7 +85,65 @@ describe("useFormTransfer", () => {
       type: "transfer-request",
       transferId: expect.any(String),
       metadata,
+      fields: ["organ", "name", "age", "pesel", "description"],
     });
+    expect(payload.version).toBe(2);
+  });
+
+  it("requests and sends only description fields for the Macroscopic Description Form", async () => {
+    const { result } = renderHook(
+      () =>
+        useFormTransfer({
+          fields: ["description"],
+          labels: { description: "Opis makroskopowy" },
+        }),
+      { wrapper },
+    );
+
+    await act(async () => {
+      const transfer = result.current.transfer(metadata);
+      postResultMessage({
+        transferId: await lastTransferId(),
+        timestamp: new Date().toISOString(),
+        overall: "ok",
+        durationMs: 12,
+        fields: [{ field: "description", status: "filled", strategy: "selector" }],
+      });
+      await transfer;
+    });
+
+    const [payload] = (window.postMessage as ReturnType<typeof vi.fn>).mock.calls[0];
+    expect(payload.fields).toEqual(["description"]);
+    expect(payload.metadata).toEqual({ description: metadata.description });
+    expect(await screen.findByText(/Przeniesiono dane do formularza \(1\/1\)/)).toBeTruthy();
+  });
+
+  it("labels a failed macroscopic Transfer field as Opis makroskopowy", async () => {
+    const { result } = renderHook(
+      () =>
+        useFormTransfer({
+          fields: ["description"],
+          labels: { description: "Opis makroskopowy" },
+        }),
+      { wrapper },
+    );
+
+    act(() => {
+      void result.current.transfer({ description: metadata.description });
+    });
+    const transferId = await lastTransferId();
+    act(() =>
+      postResultMessage({
+        transferId,
+        timestamp: new Date().toISOString(),
+        overall: "partial",
+        durationMs: 12,
+        fields: [{ field: "description", status: "not_found" }],
+      }),
+    );
+
+    expect(await screen.findByText(/Opis makroskopowy/)).toBeTruthy();
+    expect(screen.queryByText(/Opis badania/)).toBeNull();
   });
 
   it("keeps the button pending until the transfer-result arrives", async () => {

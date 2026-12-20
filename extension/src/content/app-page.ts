@@ -22,6 +22,7 @@ window.addEventListener("message", (event) => {
     version: event.data.version,
     transferId: event.data.transferId,
     metadata: event.data.metadata,
+    fields: event.data.fields,
   }).catch(() => {
     // background errors are surfaced through the transfer-result message;
     // a rejected send means the extension context is unavailable

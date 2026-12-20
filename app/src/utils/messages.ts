@@ -4,7 +4,7 @@ import { PatientMetadata } from "../types/metadata";
 export const createMessage = (
   type: WebSocketOutgoingMessage["type"],
   data?: any,
-  metadata?: PatientMetadata
+  metadata?: Partial<PatientMetadata>
 ): WebSocketOutgoingMessage => {
   const message: WebSocketOutgoingMessage = { type };
   
@@ -20,22 +20,22 @@ export const createMessage = (
 };
 
 export const createMetadataMessage = (
-  metadata: PatientMetadata
+  metadata: Partial<PatientMetadata>
 ): WebSocketOutgoingMessage => createMessage("metadata", metadata);
 
 export const createAudioChunkMessage = (
   audioData: string,
-  metadata: PatientMetadata
+  metadata: Partial<PatientMetadata>
 ): WebSocketOutgoingMessage => createMessage("audio_chunk", audioData, metadata);
 
 export const createRecordingStartMessage = (
-  metadata: PatientMetadata
+  metadata: Partial<PatientMetadata>
 ): WebSocketOutgoingMessage => createMessage("recording_start", undefined, metadata);
 
 export const createRecordingEndMessage = (
-  metadata: PatientMetadata
+  metadata: Partial<PatientMetadata>
 ): WebSocketOutgoingMessage => createMessage("recording_end", undefined, metadata);
 
 export const createMetadataUpdateMessage = (
-  metadata: PatientMetadata
+  metadata: Partial<PatientMetadata>
 ): WebSocketOutgoingMessage => createMessage("metadata_update", null, metadata);
