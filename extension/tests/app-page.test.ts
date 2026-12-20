@@ -9,6 +9,8 @@ type MessageListener = (event: MessageEvent) => void;
 
 const STALE_DETAIL =
   "Rozszerzenie zostało przeładowane. Odśwież stronę źródłową i spróbuj ponownie.";
+const GENERIC_FAILURE_DETAIL =
+  "Nie udało się przekazać żądania Transfer do rozszerzenia. Spróbuj ponownie.";
 
 const request = {
   channel: TRANSFER_CHANNEL,
@@ -113,5 +115,46 @@ describe("app-page content script", () => {
         detail: STALE_DETAIL,
       },
     });
+  });
+
+  it("treats a missing runtime receiver as a stale extension context", async () => {
+    const sendMessage = vi.fn(async () => {
+      throw new Error("Could not establish connection. Receiving end does not exist.");
+    });
+    await loadAppPage(sendMessage);
+
+    await sendRequest();
+
+    await vi.waitFor(() => expect(postMessage).toHaveBeenCalledTimes(1));
+    expect(postMessage.mock.calls[0][0]).toMatchObject({
+      report: {
+        overall: "error",
+        fields: [],
+        detail: STALE_DETAIL,
+      },
+    });
+  });
+
+  it("uses a non-misleading error detail for other runtime messaging failures", async () => {
+    const sendMessage = vi.fn(async () => {
+      throw new Error("Unexpected runtime failure");
+    });
+    await loadAppPage(sendMessage);
+
+    await sendRequest();
+
+    await vi.waitFor(() => expect(postMessage).toHaveBeenCalledTimes(1));
+    const [payload] = postMessage.mock.calls[0] as [
+      { report: Record<string, unknown> },
+      string,
+    ];
+    expect(payload.report).toMatchObject({
+      transferId: "t-stale",
+      overall: "error",
+      fields: [],
+      detail: GENERIC_FAILURE_DETAIL,
+    });
+    expect(JSON.stringify(payload.report)).not.toContain("Wątroba");
+    expect(JSON.stringify(payload.report)).not.toContain("Tajny opis");
   });
 });

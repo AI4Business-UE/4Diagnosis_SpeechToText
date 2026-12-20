@@ -12,6 +12,7 @@ import { isMetadataKey, requestedMetadataKeys } from "../shared/metadata";
 import type { FieldResult, TransferReport } from "../shared/report";
 import { buildReport, errorReport } from "../core/report-builder";
 import { queryTabsByUrl, sendMessageToTab, storageGet, storageSet } from "../shared/chrome-api";
+import { hasMissingReceiver } from "../shared/messaging-errors";
 
 /** Target tab must answer within this window (Q11). */
 const TARGET_TIMEOUT_MS = 5000;
@@ -111,7 +112,9 @@ async function handleRequest(
       detail:
         error instanceof TargetTimeoutError
           ? error.message
-          : "Odśwież stronę docelową i spróbuj ponownie.",
+          : hasMissingReceiver(error)
+            ? "Odśwież stronę docelową i spróbuj ponownie."
+            : "Nie udało się przenieść danych na stronę docelową. Spróbuj ponownie.",
     });
   } finally {
     timeout.cancel();

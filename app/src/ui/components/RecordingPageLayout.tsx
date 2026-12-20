@@ -2,7 +2,11 @@ import { Book } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
 
 import ConnectionControl from "@/ui/components/ConnectionControl";
-import type { ConnectionState, RecordingState } from "@/types/recordingState";
+import {
+  isDictionaryNavigationLocked,
+  type ConnectionState,
+  type RecordingState,
+} from "@/types/recordingState";
 
 type RecordingPageLayoutProps = React.PropsWithChildren<{
   connectionState: ConnectionState;
@@ -22,7 +26,13 @@ export default function RecordingPageLayout({
   children,
 }: RecordingPageLayoutProps) {
   const location = useLocation();
-  const dictionaryDisabled = recordingState === "recording" || recordingState === "finalizing";
+  const dictionaryDisabled = isDictionaryNavigationLocked(recordingState);
+  const dictionaryContent = (
+    <>
+      <Book size={18} />
+      Słownik
+    </>
+  );
 
   return (
     <div className="bg-gradient-to-br from-blue-50 to-indigo-100 flex flex-col items-center justify-center p-4 min-h-screen w-full">
@@ -39,8 +49,7 @@ export default function RecordingPageLayout({
             aria-disabled="true"
             className={`${dictionaryControlClassName} border-slate-200 bg-slate-100 text-slate-400 opacity-60 cursor-not-allowed`}
           >
-            <Book size={18} />
-            Słownik
+            {dictionaryContent}
           </span>
         ) : (
           <Link
@@ -48,8 +57,7 @@ export default function RecordingPageLayout({
             state={{ from: location.pathname }}
             className={`${dictionaryControlClassName} border-slate-300 bg-white hover:bg-slate-50`}
           >
-            <Book size={18} />
-            Słownik
+            {dictionaryContent}
           </Link>
         )}
       </div>

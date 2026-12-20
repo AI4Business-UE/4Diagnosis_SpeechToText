@@ -130,6 +130,34 @@ describe("Transfer background", () => {
     });
   });
 
+  it("uses a generic target failure detail for unexpected messaging errors", async () => {
+    tabSend.mockImplementation(async (tabId: number) => {
+      if (tabId === 7) {
+        throw new Error("Unexpected target messaging failure");
+      }
+      return undefined;
+    });
+
+    listener(
+      {
+        type: "rx:transfer-request",
+        version: 2,
+        transferId: "t-other-target-error",
+        metadata: { description: "Opis" },
+        fields: ["description"],
+      },
+      { tab: { id: 1, url: "http://localhost:3010/record-macroscopic" } },
+    );
+
+    await vi.waitFor(() => expect(resultMessage()).toBeDefined());
+
+    expect(resultMessage().report).toMatchObject({
+      overall: "error",
+      fields: [],
+      detail: "Nie udało się przenieść danych na stronę docelową. Spróbuj ponownie.",
+    });
+  });
+
   it("keeps the timeout detail when the Target Page genuinely does not respond", async () => {
     vi.useFakeTimers();
     try {

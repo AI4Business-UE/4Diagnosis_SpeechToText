@@ -73,10 +73,38 @@ function expectRecorderFields(expected: Partial<Record<keyof RecorderFields, str
   }
 }
 
-async function enterRecording() {
+async function fillRecorderFields(
+  user: ReturnType<typeof userEvent.setup>,
+  values: Partial<Record<keyof RecorderFields, string>> = FULL_METADATA,
+) {
+  const fields = getRecorderFields();
+  for (const key of Object.keys(values) as (keyof RecorderFields)[]) {
+    await user.type(fields[key], values[key] ?? "");
+  }
+}
+
+function expectMetadataSent(
+  sendMessage: ReturnType<typeof vi.mocked<typeof wsManager.sendMessage>>,
+  expected: Partial<typeof FULL_METADATA>,
+  acceptedTypes: readonly string[] = ["metadata", "metadata_update"],
+) {
+  expect(
+    sendMessage.mock.calls.some(
+      ([message]) =>
+        acceptedTypes.includes(message.type) &&
+        JSON.stringify(message.metadata) === JSON.stringify(expected),
+    ),
+  ).toBe(true);
+}
+
+async function dispatchWebSocketEvent(type: "open" | "close") {
   await act(async () => {
-    wsManager.dispatchEvent(new CustomEvent("open"));
+    wsManager.dispatchEvent(new Event(type));
   });
+}
+
+async function enterRecording() {
+  await dispatchWebSocketEvent("open");
   await act(async () => {
     audioStreamManager.dispatchEvent(new CustomEvent("stream_open"));
   });
@@ -286,12 +314,7 @@ describe("Recording pages", () => {
     mockCatalogApi();
     renderAt("/record-description");
 
-    const fields = getRecorderFields();
-    await user.type(fields.organ, FULL_METADATA.organ);
-    await user.type(fields.name, FULL_METADATA.name);
-    await user.type(fields.age, FULL_METADATA.age);
-    await user.type(fields.pesel, FULL_METADATA.pesel);
-    await user.type(fields.description, FULL_METADATA.description);
+    await fillRecorderFields(user);
 
     await user.click(screen.getByRole("link", { name: "Słownik" }));
     await screen.findByRole("heading", { name: "Słownik" });
@@ -305,12 +328,7 @@ describe("Recording pages", () => {
     const user = userEvent.setup();
     const first = renderAt("/record-description");
 
-    const fields = getRecorderFields();
-    await user.type(fields.organ, FULL_METADATA.organ);
-    await user.type(fields.name, FULL_METADATA.name);
-    await user.type(fields.age, FULL_METADATA.age);
-    await user.type(fields.pesel, FULL_METADATA.pesel);
-    await user.type(fields.description, FULL_METADATA.description);
+    await fillRecorderFields(user);
     first.unmount();
 
     renderAt("/record-description");
@@ -408,48 +426,92 @@ describe("Recording pages", () => {
     const sendMessage = vi.mocked(wsManager.sendMessage);
     renderAt("/record-description");
 
-    act(() => {
-      wsManager.dispatchEvent(new Event("open"));
-    });
+    await dispatchWebSocketEvent("open");
 
-    expect(
-      sendMessage.mock.calls.some(
-        ([message]) =>
-          (message.type === "metadata" || message.type === "metadata_update") &&
-          JSON.stringify(message.metadata) === JSON.stringify(FULL_METADATA),
-      ),
-    ).toBe(true);
+    expectMetadataSent(sendMessage, FULL_METADATA);
 
-    act(() => {
-      wsManager.dispatchEvent(new Event("close"));
-    });
+    await dispatchWebSocketEvent("close");
   });
 
-  it("sends restored Patient Metadata when recording starts without editing a field", async () => {
+  it("sends restored full Patient Metadata when the WebSocket opens on the macroscopic form", async () => {
+    sessionStorage.setItem(PATIENT_METADATA_STORAGE_KEY, JSON.stringify(FULL_METADATA));
+    const sendMessage = vi.mocked(wsManager.sendMessage);
+    renderAt("/record-macroscopic");
+
+    await dispatchWebSocketEvent("open");
+
+    expectMetadataSent(sendMessage, FULL_METADATA, ["metadata"]);
+
+    await dispatchWebSocketEvent("close");
+  });
+
+  it("sends restored Patient Metadata as part of recording_start without a duplicate metadata message", async () => {
     sessionStorage.setItem(PATIENT_METADATA_STORAGE_KEY, JSON.stringify(FULL_METADATA));
     const sendMessage = vi.mocked(wsManager.sendMessage);
     const user = userEvent.setup();
     renderAt("/record-description");
 
-    act(() => {
-      wsManager.dispatchEvent(new Event("open"));
-    });
+    await dispatchWebSocketEvent("open");
     sendMessage.mockClear();
 
     await user.click(screen.getByRole("button", { name: "Start" }));
 
+    expectMetadataSent(sendMessage, FULL_METADATA, ["recording_start"]);
     expect(
       sendMessage.mock.calls.some(
-        ([message]) =>
-          (message.type === "metadata" || message.type === "metadata_update") &&
-          JSON.stringify(message.metadata) === JSON.stringify(FULL_METADATA),
+        ([message]) => message.type === "metadata" || message.type === "metadata_update",
       ),
-    ).toBe(true);
-    expect(sendMessage.mock.calls.some(([message]) => message.type === "recording_start")).toBe(true);
+    ).toBe(false);
 
-    act(() => {
-      wsManager.dispatchEvent(new Event("close"));
+    await dispatchWebSocketEvent("close");
+  });
+
+  it("does not clear Patient Metadata when recording starts and stops", async () => {
+    const user = userEvent.setup();
+    renderAt("/record-description");
+    await fillRecorderFields(user);
+
+    await dispatchWebSocketEvent("open");
+    await user.click(screen.getByRole("button", { name: "Start" }));
+    expectRecorderFields(FULL_METADATA);
+
+    await act(async () => {
+      audioStreamManager.dispatchEvent(new CustomEvent("stream_open"));
     });
+    await user.click(screen.getByRole("button", { name: "Stop" }));
+
+    expectRecorderFields(FULL_METADATA);
+    expect(JSON.parse(sessionStorage.getItem(PATIENT_METADATA_STORAGE_KEY) as string)).toEqual(
+      FULL_METADATA,
+    );
+  });
+
+  it("does not clear Patient Metadata during Transfer", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(window, "postMessage");
+    renderAt("/record-description");
+    await fillRecorderFields(user);
+
+    await user.click(screen.getByRole("button", { name: "Przenieś do formularza" }));
+
+    expectRecorderFields(FULL_METADATA);
+    expect(JSON.parse(sessionStorage.getItem(PATIENT_METADATA_STORAGE_KEY) as string)).toEqual(
+      FULL_METADATA,
+    );
+  });
+
+  it("does not clear Patient Metadata when the WebSocket disconnects", async () => {
+    const user = userEvent.setup();
+    renderAt("/record-description");
+    await fillRecorderFields(user);
+
+    await dispatchWebSocketEvent("open");
+    await dispatchWebSocketEvent("close");
+
+    expectRecorderFields(FULL_METADATA);
+    expect(JSON.parse(sessionStorage.getItem(PATIENT_METADATA_STORAGE_KEY) as string)).toEqual(
+      FULL_METADATA,
+    );
   });
 
   it.each([
