@@ -65,6 +65,17 @@ bun dev
 
 Frontend będzie dostępny na `http://localhost:3010`
 
+#### Testy frontendu
+
+Testy frontendu uruchamia się z katalogu `app/` (po zainstalowaniu zależności przez `bun install`) za pomocą `bun run test`:
+
+```bash
+cd app
+bun run test
+```
+
+Domyślny zestaw testów nie wymaga kluczy API ani dostępu do sieci.
+
 #### 4. Backend (Django)
 
 ```bash

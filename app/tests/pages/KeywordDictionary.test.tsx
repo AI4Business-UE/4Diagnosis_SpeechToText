@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 
-import KeywordDictionary from "../../src/ui/pages/KeywordDictionary";
+import KeywordDictionary from "@/ui/pages/KeywordDictionary";
 
 type Keyword = { id: number; text: string };
 
@@ -46,7 +46,7 @@ function mockCatalogApi() {
   }));
 }
 
-describe("strona Słownika", () => {
+describe("KeywordDictionary", () => {
   beforeEach(() => {
     catalog = [{ id: 1, text: "Żółciak" }];
     mockCatalogApi();
