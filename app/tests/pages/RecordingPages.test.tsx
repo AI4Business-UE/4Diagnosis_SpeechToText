@@ -6,6 +6,7 @@ import { MemoryRouter, Navigate, Route, Routes } from "react-router-dom";
 import App from "@/App";
 import { ToastProvider } from "@/contexts/ToastContext";
 import { recrodingMessageController } from "@/lib/controllers/RecordingMessageController";
+import { audioStreamManager } from "@/lib/managers/AudioStreamManager";
 import { wsManager } from "@/lib/managers/WebSocketConnectionManager";
 import ToastContainer from "@/ui/components/ToastContainer";
 import KeywordDictionary from "@/ui/pages/KeywordDictionary";
@@ -37,14 +38,30 @@ function mockCatalogApi() {
   vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify([]), { status: 200 })));
 }
 
+async function enterRecording() {
+  await act(async () => {
+    wsManager.dispatchEvent(new CustomEvent("open"));
+  });
+  await act(async () => {
+    audioStreamManager.dispatchEvent(new CustomEvent("stream_open"));
+  });
+}
+
+async function resetControllerState() {
+  await act(async () => {
+    wsManager.dispatchEvent(new CustomEvent("close"));
+  });
+}
+
 describe("Recording pages", () => {
   beforeEach(() => {
     localStorage.clear();
     vi.spyOn(wsManager, "sendMessage").mockImplementation(() => {});
   });
 
-  afterEach(() => {
+  afterEach(async () => {
     cleanup();
+    await resetControllerState();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
     localStorage.clear();
@@ -228,5 +245,62 @@ describe("Recording pages", () => {
     } else {
       expect(await screen.findByText(expected)).toBeTruthy();
     }
+  });
+
+  it.each([
+    ["/record-description", "Dane pacjenta"],
+    ["/record-macroscopic", "Opis makroskopowy"],
+  ])("keeps Słownik as an active link while idle and connected (%s)", async (path) => {
+    const user = userEvent.setup();
+    mockCatalogApi();
+    renderAt(path);
+
+    await act(async () => {
+      wsManager.dispatchEvent(new CustomEvent("open"));
+    });
+
+    await user.click(screen.getByRole("link", { name: "Słownik" }));
+    expect(await screen.findByRole("heading", { name: "Słownik" })).toBeTruthy();
+  });
+
+  it.each([
+    ["/record-description", "Dane pacjenta"],
+    ["/record-macroscopic", "Opis makroskopowy"],
+  ])("disables Słownik while recording and blocks activation (%s)", async (path, expected) => {
+    const user = userEvent.setup();
+    mockCatalogApi();
+    renderAt(path);
+
+    await enterRecording();
+
+    expect(screen.getByText("Słownik").getAttribute("aria-disabled")).toBe("true");
+    expect(screen.queryByRole("link", { name: "Słownik" })).toBeNull();
+
+    await user.click(screen.getByText("Słownik"));
+    await user.keyboard("{Enter}");
+
+    expect(screen.queryByRole("heading", { name: "Słownik" })).toBeNull();
+    expect(screen.getByText(expected)).toBeTruthy();
+  });
+
+  it.each([
+    ["/record-description", "Dane pacjenta"],
+    ["/record-macroscopic", "Opis makroskopowy"],
+  ])("disables Słownik while finalizing and blocks activation (%s)", async (path, expected) => {
+    const user = userEvent.setup();
+    mockCatalogApi();
+    renderAt(path);
+
+    await enterRecording();
+    await user.click(screen.getByRole("button", { name: "Stop" }));
+
+    expect(screen.getByText("Słownik").getAttribute("aria-disabled")).toBe("true");
+    expect(screen.queryByRole("link", { name: "Słownik" })).toBeNull();
+
+    await user.click(screen.getByText("Słownik"));
+    await user.keyboard("{Enter}");
+
+    expect(screen.queryByRole("heading", { name: "Słownik" })).toBeNull();
+    expect(screen.getByText(expected)).toBeTruthy();
   });
 });
