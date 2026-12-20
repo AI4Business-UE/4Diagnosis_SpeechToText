@@ -4,6 +4,8 @@ import usePatientMetadata from "./usePatientMetadata";
 import { MetadataKey } from "../types/metadata";
 
 import { recrodingMessageController } from "@/lib/controllers/RecordingMessageController";
+import { wsManager } from "@/lib/managers/WebSocketConnectionManager";
+import { createMetadataMessage } from "@/utils/messages";
 import { WebSocketFormData } from "@/types/websocket";
 
 export default function useRecordingState<K extends MetadataKey = MetadataKey>(
@@ -22,7 +24,17 @@ export default function useRecordingState<K extends MetadataKey = MetadataKey>(
         await recrodingMessageController.finalizeTranscription();
     }, [stopTimer]);
 
-    const startRecording = useCallback(recrodingMessageController.startRecording, []);
+    const metadataRef = useRef(metadata);
+    metadataRef.current = metadata;
+
+    const startRecording = useCallback(() => {
+        try {
+            wsManager.sendMessage(createMetadataMessage(metadataRef.current));
+        } catch {
+            // Connection may not be ready yet; connection-open sync covers it.
+        }
+        recrodingMessageController.startRecording(metadataRef.current);
+    }, []);
 
     const handleDisconnect = useCallback(() => {
         stopTimer();

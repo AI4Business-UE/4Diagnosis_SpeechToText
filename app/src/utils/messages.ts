@@ -21,7 +21,7 @@ export const createMessage = (
 
 export const createMetadataMessage = (
   metadata: Partial<PatientMetadata>
-): WebSocketOutgoingMessage => createMessage("metadata", metadata);
+): WebSocketOutgoingMessage => createMessage("metadata", undefined, metadata);
 
 export const createAudioChunkMessage = (
   audioData: string,
