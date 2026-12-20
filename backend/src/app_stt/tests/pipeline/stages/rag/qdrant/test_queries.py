@@ -4,7 +4,7 @@ from collections import Counter
 import pytest
 
 from app_stt.pipeline.stages.ner.entities import Lesion, Component, FluidSample, LesionExtraction, ComponentExtraction, FluidSampleExtraction
-from ..qdrant.queries import build_queries
+from app_stt.pipeline.stages.rag.qdrant.queries import build_queries
 
 def create_component(name: str, count: int | None = None) -> Component:
     return Component(name=name, count=count)

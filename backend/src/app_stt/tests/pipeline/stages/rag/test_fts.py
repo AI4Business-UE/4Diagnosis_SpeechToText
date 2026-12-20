@@ -1,6 +1,6 @@
 import pytest
 
-from .. import fts
+from app_stt.pipeline.stages.rag import fts
 
 @pytest.fixture
 def text_to_lemmatize():
@@ -21,6 +21,6 @@ def patched_analysis(monkeypatch):
     
     monkeypatch.setattr(fts, "perform_morphological_analysis", mock_return)
     
-def test_fts_mocked(patched_analysis, text_to_lemmatize):
+def test_prepare_fts_text_returns_cleaned_lemmas(patched_analysis, text_to_lemmatize):
     text = fts.prepare_fts_text(text_to_lemmatize)
     assert "kot siedzieć na stół" == text 

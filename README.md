@@ -108,6 +108,21 @@ PYTHONPATH=src daphne -p 8000 stt.asgi:application
 
 Backend będzie dostępny na `http://localhost:8000`
 
+#### Testy backendu
+
+Testy backendu uruchamia się z katalogu `backend/` (w aktywnym środowisku wirtualnym, po zainstalowaniu zależności z `requirements.txt`) za pomocą `pytest`:
+
+```bash
+cd backend
+pytest
+```
+
+Domyślny zestaw testów nie wymaga kluczy API ani dostępu do sieci. Testy integracyjne oznaczone markerem `integration` uruchamia się jawnie:
+
+```bash
+pytest -m integration
+```
+
 ### ✅ Weryfikacja działania
 
 Po uruchomieniu obu części sprawdź czy wszystko działa:

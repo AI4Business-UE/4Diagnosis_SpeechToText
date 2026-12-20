@@ -80,6 +80,7 @@ nvidia-nvjitlink-cu12==12.4.127
 nvidia-nvtx-cu12==12.4.127
 onnxruntime==1.23.2
 openai==2.44.0
+openpyxl==3.1.5
 packaging==25.0
 pandas==2.2.3
 pillow==12.3.0
@@ -99,6 +100,7 @@ Pygments==2.19.1
 pyOpenSSL==26.3.0
 pyparsing==3.3.2
 pytest==8.4.0
+pytest-django==4.14.0
 python-dateutil==2.9.0.post0
 python-dotenv==1.2.2
 pytz==2025.2
