@@ -1,7 +1,7 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { WebSocketOutgoingMessage } from "../types/websocket";
 import { METADATA_KEYS, MetadataKey, PatientMetadata } from "../types/metadata";
-import { createMetadataUpdateMessage } from "../utils/messages";
+import { createMetadataMessage, createMetadataUpdateMessage } from "../utils/messages";
 import { wsManager } from "@/lib/managers/WebSocketConnectionManager";
 
 export const normalizeMetadataScope = <K extends MetadataKey>(
@@ -27,31 +27,66 @@ export const updateMetadataField = <T extends Partial<PatientMetadata>>(
 export const clearDescription = (metadata: Partial<PatientMetadata>): Partial<PatientMetadata> =>
   updateMetadataField(metadata, "description", "");
 
-const PATIENT_META_KEY = 'selectedPatient';
+const PATIENT_METADATA_STORAGE_KEY = "patientMetadata";
+const LEGACY_PATIENT_META_KEY = "selectedPatient";
+
+export const removeLegacyPatientMetadata = () => {
+  try {
+    globalThis.localStorage?.removeItem(LEGACY_PATIENT_META_KEY);
+  } catch {
+    // Storage access may be blocked; legacy cleanup is best-effort.
+  }
+};
+
+const readStoredPatientMetadata = (): Partial<PatientMetadata> => {
+  try {
+    const raw = globalThis.sessionStorage?.getItem(PATIENT_METADATA_STORAGE_KEY);
+    if (!raw) {
+      return {};
+    }
+
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return {};
+    }
+
+    const stored: Partial<PatientMetadata> = {};
+    for (const field of METADATA_KEYS) {
+      const value = (parsed as Record<string, unknown>)[field];
+      if (typeof value === "string") {
+        stored[field] = value;
+      }
+    }
+    return stored;
+  } catch {
+    return {};
+  }
+};
+
+const persistPatientMetadata = (metadata: Partial<PatientMetadata>) => {
+  try {
+    const stored = readStoredPatientMetadata();
+    const merged = createEmptyMetadata();
+    for (const field of METADATA_KEYS) {
+      const value = metadata[field] ?? stored[field];
+      merged[field] = value ?? "";
+    }
+    globalThis.sessionStorage?.setItem(PATIENT_METADATA_STORAGE_KEY, JSON.stringify(merged));
+  } catch {
+    // Persistence is best-effort; the form must keep working without storage.
+  }
+};
 
 const loadPatientMetadata = <K extends MetadataKey>(
   fields: readonly K[]
 ): Record<K, string> => {
-  const savedPatient = localStorage.getItem(PATIENT_META_KEY);
-  if (!savedPatient) {
-    console.log('No patient data found in localStorage, using empty metadata');
-    return createEmptyMetadata(fields);
+  removeLegacyPatientMetadata();
+  const stored = readStoredPatientMetadata();
+  const initialMetadata = createEmptyMetadata(fields);
+  for (const field of fields) {
+    initialMetadata[field] = (stored[field] ?? "") as Record<K, string>[K];
   }
-
-  try {
-    const patient = JSON.parse(savedPatient) as Partial<PatientMetadata>;
-    const initialMetadata = createEmptyMetadata(fields);
-    for (const field of fields) {
-      const value = patient[field];
-      if (value !== undefined && value !== null) {
-        initialMetadata[field] = String(value) as Record<K, string>[K];
-      }
-    }
-    return initialMetadata;
-  } catch (error) {
-    console.error('Error parsing patient data:', error);
-    return createEmptyMetadata(fields);
-  }
+  return initialMetadata;
 };
 
 export default function usePatientMetadata<K extends MetadataKey = MetadataKey>(
@@ -74,6 +109,21 @@ export default function usePatientMetadata<K extends MetadataKey = MetadataKey>(
     }
   }, []);
 
+  const metadataRef = useRef(metadata);
+  metadataRef.current = metadata;
+
+  useEffect(() => {
+    const syncMetadata = async () => {
+      sendMessage(createMetadataMessage(metadataRef.current));
+    };
+
+    wsManager.subscribeToClass("open", syncMetadata);
+    if (wsManager.getSnapshot().isConnected) {
+      sendMessage(createMetadataMessage(metadataRef.current));
+    }
+    return () => wsManager.deleteSubscriptionToClass("open", syncMetadata);
+  }, [sendMessage]);
+
   const updateField = useCallback(
     (field: MetadataKey, value: string) => {
       if (!scope.includes(field as K)) return;
@@ -84,6 +134,7 @@ export default function usePatientMetadata<K extends MetadataKey = MetadataKey>(
           field as keyof Record<K, string> & MetadataKey,
           value
         ) as Record<K, string>;
+        persistPatientMetadata(newMetadata);
         sendMessage(createMetadataUpdateMessage(newMetadata));
         return newMetadata;
       });

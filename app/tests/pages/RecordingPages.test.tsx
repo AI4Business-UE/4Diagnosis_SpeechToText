@@ -37,9 +37,45 @@ function mockCatalogApi() {
   vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify([]), { status: 200 })));
 }
 
+const PATIENT_METADATA_STORAGE_KEY = "patientMetadata";
+
+const FULL_METADATA = {
+  organ: "Wątroba",
+  name: "Jan Kowalski",
+  age: "45",
+  pesel: "75010101234",
+  description: "Opis badania pacjenta.",
+};
+
+type RecorderFields = {
+  organ: HTMLTextAreaElement;
+  name: HTMLInputElement;
+  age: HTMLInputElement;
+  pesel: HTMLInputElement;
+  description: HTMLTextAreaElement;
+};
+
+function getRecorderFields(): RecorderFields {
+  return {
+    organ: screen.getByPlaceholderText("Nazwa narządu") as HTMLTextAreaElement,
+    name: screen.getByPlaceholderText("Imię i nazwisko pacjenta") as HTMLInputElement,
+    age: screen.getByPlaceholderText("Wiek") as HTMLInputElement,
+    pesel: screen.getByPlaceholderText("PESEL") as HTMLInputElement,
+    description: screen.getByPlaceholderText(/^Transkrypcja pojawi się/) as HTMLTextAreaElement,
+  };
+}
+
+function expectRecorderFields(expected: Partial<Record<keyof RecorderFields, string>>) {
+  const fields = getRecorderFields();
+  for (const key of Object.keys(expected) as (keyof RecorderFields)[]) {
+    expect(fields[key].value).toBe(expected[key]);
+  }
+}
+
 describe("Recording pages", () => {
   beforeEach(() => {
     localStorage.clear();
+    sessionStorage.clear();
     vi.spyOn(wsManager, "sendMessage").mockImplementation(() => {});
   });
 
@@ -48,6 +84,7 @@ describe("Recording pages", () => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
     localStorage.clear();
+    sessionStorage.clear();
     window.history.pushState({}, "", "/");
   });
 
@@ -116,13 +153,10 @@ describe("Recording pages", () => {
 
   it("loads and sends only the description field from the macroscopic form", async () => {
     const user = userEvent.setup();
-    localStorage.setItem(
-      "selectedPatient",
+    sessionStorage.setItem(
+      PATIENT_METADATA_STORAGE_KEY,
       JSON.stringify({
-        organ: "Wątroba",
-        name: "Jan Kowalski",
-        age: "45",
-        pesel: "75010101234",
+        ...FULL_METADATA,
         description: "Opis z pamięci",
       }),
     );
@@ -228,5 +262,176 @@ describe("Recording pages", () => {
     } else {
       expect(await screen.findByText(expected)).toBeTruthy();
     }
+  });
+
+  it("keeps all five Patient Metadata fields across navigation to Słownik and back", async () => {
+    const user = userEvent.setup();
+    mockCatalogApi();
+    renderAt("/record-description");
+
+    const fields = getRecorderFields();
+    await user.type(fields.organ, FULL_METADATA.organ);
+    await user.type(fields.name, FULL_METADATA.name);
+    await user.type(fields.age, FULL_METADATA.age);
+    await user.type(fields.pesel, FULL_METADATA.pesel);
+    await user.type(fields.description, FULL_METADATA.description);
+
+    await user.click(screen.getByRole("link", { name: "Słownik" }));
+    await screen.findByRole("heading", { name: "Słownik" });
+    await user.click(screen.getByRole("link", { name: "Wróć do nagrywania" }));
+
+    expect(await screen.findByRole("heading", { name: "Dane pacjenta" })).toBeTruthy();
+    expectRecorderFields(FULL_METADATA);
+  });
+
+  it("restores all five Patient Metadata fields after remounting the recording page", async () => {
+    const user = userEvent.setup();
+    const first = renderAt("/record-description");
+
+    const fields = getRecorderFields();
+    await user.type(fields.organ, FULL_METADATA.organ);
+    await user.type(fields.name, FULL_METADATA.name);
+    await user.type(fields.age, FULL_METADATA.age);
+    await user.type(fields.pesel, FULL_METADATA.pesel);
+    await user.type(fields.description, FULL_METADATA.description);
+    first.unmount();
+
+    renderAt("/record-description");
+    expectRecorderFields(FULL_METADATA);
+  });
+
+  it("persists backend form_data updates and clearing only the description", async () => {
+    const user = userEvent.setup();
+    const first = renderAt("/record-description");
+
+    act(() => {
+      recrodingMessageController.dispatchEvent(
+        new CustomEvent("form_data", {
+          detail: {
+            data: FULL_METADATA,
+            callback: () => {},
+          },
+        }),
+      );
+    });
+    first.unmount();
+
+    renderAt("/record-description");
+    expectRecorderFields(FULL_METADATA);
+
+    await user.click(screen.getByRole("button", { name: "Wyczyść opis" }));
+    cleanup();
+    renderAt("/record-description");
+    expectRecorderFields({ ...FULL_METADATA, description: "" });
+  });
+
+  it("removes the legacy localStorage selectedPatient entry and never stores Patient Metadata in localStorage", async () => {
+    const user = userEvent.setup();
+    localStorage.setItem("selectedPatient", JSON.stringify(FULL_METADATA));
+    renderAt("/record-description");
+
+    expect(localStorage.getItem("selectedPatient")).toBeNull();
+    expectRecorderFields({ organ: "", name: "", age: "", pesel: "", description: "" });
+
+    const fields = getRecorderFields();
+    await user.type(fields.organ, "Płuco");
+    expect(localStorage.length).toBe(0);
+    expect(localStorage.getItem("selectedPatient")).toBeNull();
+  });
+
+  it("recovers from corrupt sessionStorage data and fills missing fields with empty values", async () => {
+    const user = userEvent.setup();
+    sessionStorage.setItem(PATIENT_METADATA_STORAGE_KEY, "{to nie jest json");
+    const first = renderAt("/record-description");
+
+    expectRecorderFields({ organ: "", name: "", age: "", pesel: "", description: "" });
+    await user.type(getRecorderFields().organ, "Serce");
+    first.unmount();
+
+    sessionStorage.setItem(PATIENT_METADATA_STORAGE_KEY, JSON.stringify({ organ: "Płuco", age: 12 }));
+    renderAt("/record-description");
+    expectRecorderFields({ organ: "Płuco", name: "", age: "", pesel: "", description: "" });
+
+    await user.type(getRecorderFields().name, "Anna Nowak");
+    expectRecorderFields({ organ: "Płuco", name: "Anna Nowak", age: "", pesel: "", description: "" });
+  });
+
+  it("continues working when sessionStorage access throws", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+      throw new Error("Storage blocked");
+    });
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("Storage blocked");
+    });
+    vi.spyOn(Storage.prototype, "removeItem").mockImplementation(() => {
+      throw new Error("Storage blocked");
+    });
+    const sendMessage = vi.mocked(wsManager.sendMessage);
+
+    renderAt("/record-description");
+    expectRecorderFields({ organ: "", name: "", age: "", pesel: "", description: "" });
+
+    await user.type(getRecorderFields().organ, "Nerka");
+    expectRecorderFields({ organ: "Nerka" });
+    expect(sendMessage).toHaveBeenLastCalledWith({
+      type: "metadata_update",
+      metadata: {
+        organ: "Nerka",
+        name: "",
+        age: "",
+        pesel: "",
+        description: "",
+      },
+    });
+  });
+
+  it("sends restored Patient Metadata to the backend when the WebSocket connection opens", async () => {
+    sessionStorage.setItem(PATIENT_METADATA_STORAGE_KEY, JSON.stringify(FULL_METADATA));
+    const sendMessage = vi.mocked(wsManager.sendMessage);
+    renderAt("/record-description");
+
+    act(() => {
+      wsManager.dispatchEvent(new Event("open"));
+    });
+
+    expect(
+      sendMessage.mock.calls.some(
+        ([message]) =>
+          (message.type === "metadata" || message.type === "metadata_update") &&
+          JSON.stringify(message.metadata) === JSON.stringify(FULL_METADATA),
+      ),
+    ).toBe(true);
+
+    act(() => {
+      wsManager.dispatchEvent(new Event("close"));
+    });
+  });
+
+  it("sends restored Patient Metadata when recording starts without editing a field", async () => {
+    sessionStorage.setItem(PATIENT_METADATA_STORAGE_KEY, JSON.stringify(FULL_METADATA));
+    const sendMessage = vi.mocked(wsManager.sendMessage);
+    const user = userEvent.setup();
+    renderAt("/record-description");
+
+    act(() => {
+      wsManager.dispatchEvent(new Event("open"));
+    });
+    sendMessage.mockClear();
+
+    await user.click(screen.getByRole("button", { name: "Start" }));
+
+    expect(
+      sendMessage.mock.calls.some(
+        ([message]) =>
+          (message.type === "metadata" || message.type === "metadata_update") &&
+          JSON.stringify(message.metadata) === JSON.stringify(FULL_METADATA),
+      ),
+    ).toBe(true);
+    expect(sendMessage.mock.calls.some(([message]) => message.type === "recording_start")).toBe(true);
+
+    act(() => {
+      wsManager.dispatchEvent(new Event("close"));
+    });
   });
 });

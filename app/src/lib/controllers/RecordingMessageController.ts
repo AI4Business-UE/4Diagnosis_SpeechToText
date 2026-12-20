@@ -5,6 +5,7 @@ import { audioStreamManager } from "../managers/AudioStreamManager";
 import { RecordingControllerState, ConnectionState, RecordingState } from "@/types/recordingState";
 import { errorBus } from "../managers/ErrorBus";
 import { PatientMetadata } from "@/types/metadata";
+import { createRecordingStartMessage } from "@/utils/messages";
 
 class RecordingMessageController extends EventTarget implements GenericManager {
     private state: RecordingControllerState = {
@@ -157,9 +158,9 @@ class RecordingMessageController extends EventTarget implements GenericManager {
         }
     }
 
-    public startRecording = () => {
+    public startRecording = (metadata?: Partial<PatientMetadata>) => {
         if (this.state.recordingState === 'idle' && this.state.connectionState === 'connected') {
-            wsManager.sendMessage({ type: 'recording_start' });
+            wsManager.sendMessage(createRecordingStartMessage(metadata ?? {}));
             return;
         }
     }
