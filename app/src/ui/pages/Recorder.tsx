@@ -27,6 +27,7 @@ export default function Recorder() {
   return (
     <RecordingPageLayout
       connectionState={connectionState}
+      recordingState={recordingState}
       onConnect={handleConnect}
       onDisconnect={handleDisconnect}
     >

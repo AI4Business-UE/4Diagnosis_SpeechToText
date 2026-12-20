@@ -30,6 +30,7 @@ export default function MacroscopicRecorder() {
   return (
     <RecordingPageLayout
       connectionState={connectionState}
+      recordingState={recordingState}
       onConnect={handleConnect}
       onDisconnect={handleDisconnect}
     >

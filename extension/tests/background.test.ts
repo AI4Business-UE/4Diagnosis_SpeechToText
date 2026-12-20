@@ -102,6 +102,65 @@ describe("Transfer background", () => {
     });
   });
 
+  it("asks to refresh the Target Page when its content script is unreachable", async () => {
+    tabSend.mockImplementation(async (tabId: number) => {
+      if (tabId === 7) {
+        throw new Error("Could not establish connection. Receiving end does not exist.");
+      }
+      return undefined;
+    });
+
+    listener(
+      {
+        type: "rx:transfer-request",
+        version: 2,
+        transferId: "t-stale-target",
+        metadata: { description: "Opis" },
+        fields: ["description"],
+      },
+      { tab: { id: 1, url: "http://localhost:3010/record-macroscopic" } },
+    );
+
+    await vi.waitFor(() => expect(resultMessage()).toBeDefined());
+
+    expect(resultMessage().report).toMatchObject({
+      overall: "error",
+      fields: [],
+      detail: "Odśwież stronę docelową i spróbuj ponownie.",
+    });
+  });
+
+  it("keeps the timeout detail when the Target Page genuinely does not respond", async () => {
+    vi.useFakeTimers();
+    try {
+      tabSend.mockImplementation((tabId: number) => {
+        if (tabId === 7) return new Promise(() => undefined);
+        return Promise.resolve(undefined);
+      });
+
+      listener(
+        {
+          type: "rx:transfer-request",
+          version: 2,
+          transferId: "t-timeout",
+          metadata: { description: "Opis" },
+          fields: ["description"],
+        },
+        { tab: { id: 1, url: "http://localhost:3010/record-macroscopic" } },
+      );
+
+      await vi.advanceTimersByTimeAsync(5000);
+
+      expect(resultMessage().report).toMatchObject({
+        overall: "error",
+        fields: [],
+        detail: "Strona docelowa nie odpowiada",
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("reports an unsupported contract version instead of guessing", async () => {
     listener(
       {
