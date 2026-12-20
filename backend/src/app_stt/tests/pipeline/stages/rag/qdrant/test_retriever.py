@@ -6,11 +6,11 @@ import qdrant_client.models as models
 
 from app_stt.pipeline.stages.ner.entities import Component, Lesion, FluidSample, ComponentExtraction, LesionExtraction, FluidSampleExtraction
 from app_stt.pipeline import PipelineConfig
-from .. import encoder_models
-from ..qdrant import indexing
-from ..qdrant.client import QdrantClientMode
-from ..qdrant.retriever import QdrantRetriever
-from ..encoder_models.base import SentenceEncoder
+from app_stt.pipeline.stages.rag import encoder_models
+from app_stt.pipeline.stages.rag.qdrant import indexing
+from app_stt.pipeline.stages.rag.qdrant.client import QdrantClientMode
+from app_stt.pipeline.stages.rag.qdrant.retriever import QdrantRetriever
+from app_stt.pipeline.stages.rag.encoder_models.base import SentenceEncoder
 
 @pytest.fixture
 def component_extraction():

@@ -1,0 +1,79 @@
+#!/usr/bin/env bash
+set -u
+
+repo_root="$(git rev-parse --show-toplevel)" || {
+  echo "ERROR: Unable to determine repository root." >&2
+  exit 1
+}
+
+passed=()
+failed=()
+
+run_backend_tests() {
+  (
+    cd "$repo_root/backend" || {
+      echo "ERROR: Backend directory not found: $repo_root/backend" >&2
+      exit 1
+    }
+
+    if [ -x "$repo_root/backend/venv/bin/python" ]; then
+      "$repo_root/backend/venv/bin/python" -m pytest
+    elif command -v pytest >/dev/null 2>&1; then
+      pytest
+    else
+      echo "ERROR: No backend test runner found. Expected $repo_root/backend/venv/bin/python or pytest on PATH." >&2
+      exit 1
+    fi
+  )
+}
+
+run_frontend_tests() {
+  local dir="$1"
+  (
+    cd "$repo_root/$dir" || {
+      echo "ERROR: Directory not found: $repo_root/$dir" >&2
+      exit 1
+    }
+
+    if ! command -v bun >/dev/null 2>&1; then
+      echo "ERROR: bun is required to run $dir unit tests but was not found on PATH." >&2
+      exit 1
+    fi
+
+    bun run test
+  )
+}
+
+run_suite() {
+  local name="$1"
+  shift
+
+  echo
+  echo "==> [$name] Running unit tests"
+  if "$@"; then
+    passed+=("$name")
+  else
+    failed+=("$name")
+  fi
+}
+
+run_suite "backend" run_backend_tests
+run_suite "app" run_frontend_tests "app"
+run_suite "extension" run_frontend_tests "extension"
+
+echo
+echo "== Pre-commit unit test summary =="
+for name in "${passed[@]+"${passed[@]}"}"; do
+  echo "  PASS  $name"
+done
+for name in "${failed[@]+"${failed[@]}"}"; do
+  echo "  FAIL  $name"
+done
+
+if [ "${#failed[@]}" -gt 0 ]; then
+  echo "Commit aborted: failing test suites: ${failed[*]}" >&2
+  exit 1
+fi
+
+echo "All unit test suites passed."
+exit 0

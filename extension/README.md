@@ -66,7 +66,7 @@ Open the extension's *Details → Options* UI:
 
 ```
 bun run mock      # Mock Target Page on http://localhost:3011 (/, /controlled.html)
-bun test          # unit tests (mapping-resolver, form-filler, report-builder)
+bun run test      # unit tests (mapping-resolver, form-filler, report-builder)
 bun run typecheck # tsc --noEmit
 bun run test:e2e  # Playwright: real app + loaded extension + mock pages
 ```

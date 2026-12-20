@@ -2,7 +2,7 @@
 
 ### Issue tracker
 
-Issues and specs are tracked in GitHub Issues via `gh`. See `docs/agents/issue-tracker.md`.
+Issues and specs live as local markdown files under `.scratch/` (not version controlled). See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 
@@ -18,7 +18,11 @@ The repository UI and user surfacing errors should be in **Polish** language.
 
 ### General testing standards
 
-When writing unit tests each test module should target **only one** code artifact.
+#### Unit tests
+
+When writing unit tests the unit should be considered a single **feature behavior**, not a *code unit* (e.g. each class or function).
+As for isolation, as long as collaborator of the system under test is private (not creates a shared surface across tests),
+not slow or out-of-process, then the code can be used and does not have to be mocked.
 
 ### Backend coding standards
 

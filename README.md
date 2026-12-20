@@ -65,6 +65,17 @@ bun dev
 
 Frontend będzie dostępny na `http://localhost:3010`
 
+#### Testy frontendu
+
+Testy frontendu uruchamia się z katalogu `app/` (po zainstalowaniu zależności przez `bun install`) za pomocą `bun run test`:
+
+```bash
+cd app
+bun run test
+```
+
+Domyślny zestaw testów nie wymaga kluczy API ani dostępu do sieci.
+
 #### 4. Backend (Django)
 
 ```bash
@@ -107,6 +118,33 @@ PYTHONPATH=src daphne -p 8000 stt.asgi:application
 ```
 
 Backend będzie dostępny na `http://localhost:8000`
+
+#### Testy backendu
+
+Testy backendu uruchamia się z katalogu `backend/` (w aktywnym środowisku wirtualnym, po zainstalowaniu zależności z `requirements.txt`) za pomocą `pytest`:
+
+```bash
+cd backend
+pytest
+```
+
+Domyślny zestaw testów nie wymaga kluczy API ani dostępu do sieci. Testy integracyjne oznaczone markerem `integration` uruchamia się jawnie:
+
+```bash
+pytest -m integration
+```
+
+#### Hook pre-commit
+
+Repozytorium zawiera lokalny hook `pre-commit`, który przy każdym commicie uruchamia pełne zestawy testów jednostkowych: backendu (`pytest` z pominięciem testów `integration`), frontendu `app` oraz rozszerzenia `extension` (`bun run test`, bez testów e2e). Testy działają na bieżącym drzewie roboczym i trwają około 25 sekund; przy porażce commit jest przerywany.
+
+Aby włączyć hook w danym klonie repozytorium (wymagane raz na klon):
+
+```bash
+./scripts/install-git-hooks.sh
+```
+
+Skrypt ustawia lokalne `core.hooksPath` na `.githooks`. Hook korzysta z `backend/venv/bin/python` (lub `pytest` z `PATH`) oraz z zainstalowanych zależności frontendowych (`bun install` w `app/` i `extension/`).
 
 ### ✅ Weryfikacja działania
 

@@ -16,4 +16,12 @@ and communicate in Subscriber-Publisher pattern.
 
 ### Testing
 
-Tests should live in `tests/<testedPackageName>/<testedArtifactName.test.tsx>`.
+The canonical frontend test runner is Vitest via Bun. From the `app` directory, run the default unit suite with:
+
+```bash
+bun run test
+```
+
+The default run uses jsdom and requires no API keys, network access, or out-of-process services. Tests that need a real browser or external services must be kept out of the default suite; the extension's Playwright end-to-end suite is run separately with `bun run test:e2e` from the `extension` directory.
+
+Tests live in a `tests` directory mirroring the tested module's path: `tests/<testedPackageName>/<testedArtifactName>.test.tsx` (or `.test.ts` for non-JSX modules). Each suite describes the tested artifact or feature, and each test case is named by the behavior it verifies. A unit test should target a single feature behavior, not a code unit; private, fast, in-process collaborators need not be mocked.
