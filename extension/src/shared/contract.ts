@@ -1,4 +1,4 @@
-import type { PatientMetadata } from "./metadata";
+import type { MetadataKey, PatientMetadata } from "./metadata";
 import type { MappingSet } from "./config";
 import type { TransferReport } from "./report";
 
@@ -9,7 +9,7 @@ import type { TransferReport } from "./report";
  * resulting transfer-result back to the page. See docs/adr/0002.
  */
 export const TRANSFER_CHANNEL = "rx-transfer";
-export const TRANSFER_CONTRACT_VERSION = 1;
+export const TRANSFER_CONTRACT_VERSION = 2;
 
 export type TransferRequestMessage = {
   channel: typeof TRANSFER_CHANNEL;
@@ -17,6 +17,7 @@ export type TransferRequestMessage = {
   type: "transfer-request";
   transferId: string;
   metadata: PatientMetadata;
+  fields: MetadataKey[];
 };
 
 export type TransferResultMessage = {
@@ -46,6 +47,7 @@ export type BackgroundRequest = {
   version: number;
   transferId: string;
   metadata: PatientMetadata;
+  fields: MetadataKey[];
 };
 
 /** Background -> target-page content script. */
@@ -54,4 +56,5 @@ export type FillMessage = {
   transferId: string;
   metadata: PatientMetadata;
   mapping: MappingSet;
+  fields: MetadataKey[];
 };

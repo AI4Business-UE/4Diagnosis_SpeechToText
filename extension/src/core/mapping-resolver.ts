@@ -1,4 +1,8 @@
-import { METADATA_KEYS, type MetadataKey } from "../shared/metadata";
+import {
+  METADATA_KEYS,
+  requestedMetadataKeys,
+  type MetadataKey,
+} from "../shared/metadata";
 import type { FieldMapping, MappingSet } from "../shared/config";
 
 export type ResolvedField = {
@@ -9,15 +13,21 @@ export type ResolvedField = {
 };
 
 /**
- * Resolves each Patient Metadata field of a Field Mapping to its control on the
- * Target Page: selector candidates in order first (see FieldMapping.selectors).
- * Label-text fallback is applied when no selector hits.
+ * Resolves each requested Patient Metadata field of a Field Mapping to its
+ * control on the Target Page: selector candidates in order first (see
+ * FieldMapping.selectors). Label-text fallback is applied when no selector hits.
  */
-export function resolveFieldControls(doc: Document, mapping: MappingSet): ResolvedField[] {
-  return METADATA_KEYS.map((field) => resolveOne(doc, field, mapping[field]));
+export function resolveFieldControls(
+  doc: Document,
+  mapping: MappingSet,
+  fields: readonly MetadataKey[] = METADATA_KEYS,
+): ResolvedField[] {
+  return requestedMetadataKeys(fields).map((field) => resolveOne(doc, field, mapping[field]));
 }
 
-function resolveOne(doc: Document, field: MetadataKey, entry: FieldMapping): ResolvedField {
+function resolveOne(doc: Document, field: MetadataKey, entry: FieldMapping | undefined): ResolvedField {
+  if (!entry) return { field, status: "not_found" };
+
   for (const selector of entry.selectors) {
     let candidate: Element | null = null;
     try {

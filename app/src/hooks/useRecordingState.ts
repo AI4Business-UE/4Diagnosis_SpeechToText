@@ -1,26 +1,30 @@
 import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
 import useTimer from "./useTimer";
 import usePatientMetadata from "./usePatientMetadata";
-import { PatientMetadata } from "../types/metadata";
+import { MetadataKey } from "../types/metadata";
 
 import { recrodingMessageController } from "@/lib/controllers/RecordingMessageController";
 import { WebSocketFormData } from "@/types/websocket";
 
-export default function useRecordingState() {
+export default function useRecordingState<K extends MetadataKey = MetadataKey>(
+    fields?: readonly K[]
+) {
     const state = useSyncExternalStore(
         recrodingMessageController.subscribe, 
         recrodingMessageController.getSnapshot
     );
 
     const { timerState, startTimer, stopTimer } = useTimer();
-    const { metadata, updateField, setDescription } = usePatientMetadata();
+    const { metadata, fields: scope, updateField, getSyncMetadata } = usePatientMetadata(fields);
 
     const finalizeTranscription = useCallback(async () => {
         stopTimer();
         await recrodingMessageController.finalizeTranscription();
     }, [stopTimer]);
 
-    const startRecording = useCallback(recrodingMessageController.startRecording, []);
+    const startRecording = useCallback(() => {
+        recrodingMessageController.startRecording(getSyncMetadata());
+    }, [getSyncMetadata]);
 
     const handleDisconnect = useCallback(() => {
         stopTimer();
@@ -28,10 +32,11 @@ export default function useRecordingState() {
     }, [stopTimer]);
     const handleConnect = useCallback(recrodingMessageController.connectToServer, []);
 
-    const handleFieldUpdate = useCallback((fieldName: keyof PatientMetadata, value: string) => {
+    const handleFieldUpdate = useCallback((fieldName: MetadataKey, value: string) => {
         updateField(fieldName, value);
     }, [updateField]); 
     const handleFieldRef = useRef(handleFieldUpdate);
+    handleFieldRef.current = handleFieldUpdate;
 
     useEffect(() => {
         if (state.recordingState === 'recording') {
@@ -48,22 +53,13 @@ export default function useRecordingState() {
             }
 
             const updateCallback = e.detail.callback;
-            const { organ, name, age, pesel, description } = e.detail.data;
+            const formData = e.detail.data;
 
-            if (organ !== undefined) {
-                handleFieldRef.current("organ", organ);
-            }
-            if (name !== undefined) {
-                handleFieldRef.current("name", name);
-            }
-            if (age !== undefined) {
-                handleFieldRef.current("age", age);
-            }
-            if (pesel !== undefined) {
-                handleFieldRef.current("pesel", pesel);
-            }
-            if (description !== undefined) {
-                handleFieldRef.current("description", description);
+            for (const field of scope) {
+                const value = formData[field];
+                if (value !== undefined) {
+                    handleFieldRef.current(field, value);
+                }
             }
 
             updateCallback();
@@ -71,7 +67,7 @@ export default function useRecordingState() {
 
         recrodingMessageController.addEventListener('form_data', handleFormData);
         return () => recrodingMessageController.removeEventListener('form_data', handleFormData);
-    }, []);
+    }, [scope]);
 
     return { 
         timer: {

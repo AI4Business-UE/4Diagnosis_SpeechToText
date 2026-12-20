@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { useToast } from "./useToast";
 import type { ToastMessage } from "@/contexts/ToastContext";
-import type { PatientMetadata } from "@/types/metadata";
+import { METADATA_KEYS, type MetadataKey, type PatientMetadata } from "@/types/metadata";
 import {
   TRANSFER_CHANNEL,
   TRANSFER_CONTRACT_VERSION,
@@ -13,7 +13,7 @@ import {
 const TRANSFER_WATCHDOG_MS = 6000;
 
 // Mirrors FIELD_LABELS in extension/src/options/index.ts (separate bundles by design, ADR-0002).
-const FIELD_LABELS: Record<keyof PatientMetadata, string> = {
+export const FIELD_LABELS: Record<MetadataKey, string> = {
   organ: "Badany narząd",
   name: "Imię i nazwisko",
   age: "Wiek",
@@ -21,10 +21,20 @@ const FIELD_LABELS: Record<keyof PatientMetadata, string> = {
   description: "Opis badania",
 };
 
-function formatTransferToast(report: TransferReport): ToastMessage {
+export type FormTransferOptions = {
+  /** Patient Metadata fields requested by this form. Defaults to all five. */
+  fields?: readonly MetadataKey[];
+  /** Form-specific field labels used in Transfer result toasts. */
+  labels?: Partial<Record<MetadataKey, string>>;
+};
+
+function formatTransferToast(
+  report: TransferReport,
+  labels: Record<MetadataKey, string>,
+): ToastMessage {
   const unfilled = report.fields.filter((field) => field.status !== "filled");
   const unfilledLabels = unfilled
-    .map((field) => (field.detail ? `${FIELD_LABELS[field.field]} (${field.detail})` : FIELD_LABELS[field.field]))
+    .map((field) => (field.detail ? `${labels[field.field]} (${field.detail})` : labels[field.field]))
     .join(", ");
   const total = report.fields.length;
   const filled = total - unfilled.length;
@@ -53,16 +63,42 @@ function formatTransferToast(report: TransferReport): ToastMessage {
   };
 }
 
+function selectTransferredFields(
+  metadata: Partial<PatientMetadata>,
+  fields: readonly MetadataKey[],
+): Partial<PatientMetadata> {
+  const selected: Partial<PatientMetadata> = {};
+  for (const field of fields) {
+    if (metadata[field] !== undefined) {
+      selected[field] = metadata[field];
+    }
+  }
+  return selected;
+}
+
 /**
  * Drives the Transfer flow over the versioned window.postMessage contract:
  * broadcasts a transfer-request with the current Patient Metadata and waits
  * for the matching, source-checked transfer-result from the extension.
  * Exactly one Transfer can be in flight per hook instance (`pending`).
  */
-export function useFormTransfer() {
+export function useFormTransfer(options: FormTransferOptions = {}) {
   const { addMessage } = useToast();
   const [pending, setPending] = useState(false);
   const inFlight = useRef<{ transferId: string; watchdog: number } | null>(null);
+
+  const fieldsKey = (options.fields ?? METADATA_KEYS).join(",");
+  const requestedFields = useMemo(
+    () => fieldsKey.split(",").filter(Boolean) as MetadataKey[],
+    [fieldsKey],
+  );
+  const labels = useMemo(
+    () => ({
+      ...FIELD_LABELS,
+      ...options.labels,
+    }),
+    [options.labels],
+  );
 
   useEffect(() => {
     const handleMessage = (event: MessageEvent) => {
@@ -91,13 +127,22 @@ export function useFormTransfer() {
         return;
       }
       if (data.report) {
-        addMessage(formatTransferToast(data.report));
+        const requested = new Set(requestedFields);
+        addMessage(
+          formatTransferToast(
+            {
+              ...data.report,
+              fields: data.report.fields.filter((field) => requested.has(field.field)),
+            },
+            labels,
+          ),
+        );
       }
     };
 
     window.addEventListener("message", handleMessage);
     return () => window.removeEventListener("message", handleMessage);
-  }, [addMessage]);
+  }, [addMessage, labels, requestedFields]);
 
   useEffect(() => {
     return () => {
@@ -109,7 +154,7 @@ export function useFormTransfer() {
   }, []);
 
   const transfer = useCallback(
-    (metadata: PatientMetadata): Promise<void> => {
+    (metadata: Partial<PatientMetadata>): Promise<void> => {
       if (inFlight.current) {
         return Promise.reject(new Error("Transfer już jest w trakcie"));
       }
@@ -121,7 +166,8 @@ export function useFormTransfer() {
           version: TRANSFER_CONTRACT_VERSION,
           type: "transfer-request",
           transferId,
-          metadata,
+          metadata: selectTransferredFields(metadata, requestedFields),
+          fields: requestedFields,
         },
         window.location.origin,
       );
@@ -140,7 +186,7 @@ export function useFormTransfer() {
 
       return Promise.resolve();
     },
-    [addMessage],
+    [addMessage, requestedFields],
   );
 
   return { pending, transfer };

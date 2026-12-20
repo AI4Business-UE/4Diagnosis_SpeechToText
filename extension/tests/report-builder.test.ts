@@ -39,6 +39,24 @@ describe("buildReport", () => {
     ).toBe("error");
   });
 
+  it("includes only requested fields in the report", () => {
+    const report = buildReport({
+      transferId: "t-requested",
+      timestamp: "x",
+      durationMs: 1,
+      results: [
+        { field: "organ", status: "filled", strategy: "selector" },
+        { field: "description", status: "filled", strategy: "selector" },
+      ],
+      fields: ["description"],
+    });
+
+    expect(report.fields).toEqual([
+      { field: "description", status: "filled", strategy: "selector" },
+    ]);
+    expect(report.overall).toBe("ok");
+  });
+
   it("strips any transferred values from the report", () => {
     const leaked = results.map((r) => ({ ...r, value: "PESEL 99123456789" }));
     const report = buildReport({

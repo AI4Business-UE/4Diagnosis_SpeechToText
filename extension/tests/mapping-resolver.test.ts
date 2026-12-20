@@ -112,6 +112,24 @@ describe("resolveFieldControls", () => {
     expect(description?.element?.id).toBe("opis_mk");
   });
 
+  it("resolves only the requested fields", () => {
+    const doc = fixture(`
+      <form>
+        <input id="field-organ" />
+        <input id="field-name" />
+        <input id="field-age" />
+        <input id="field-pesel" />
+        <textarea id="field-description"></textarea>
+      </form>
+    `);
+
+    const resolved = resolveFieldControls(doc, mapping, ["description"]);
+
+    expect(resolved).toHaveLength(1);
+    expect(resolved[0].field).toBe("description");
+    expect(resolved[0].element).toBe(doc.getElementById("field-description"));
+  });
+
   it("reports not_found for fields with neither selector hit nor label match", () => {
     const doc = fixture(`<p>Ta strona nie ma formularza.</p>`);
 
