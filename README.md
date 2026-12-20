@@ -1,6 +1,6 @@
 # 4Diagnosis Speech Recorder
 
-Aplikacja wspierająca lekarzy patomorfologów w nagrywaniu głosowych notatek i generowaniu strukturalnych opisów makroskopowych. Umożliwia zarządzanie pacjentami, badaniami i nagraniami audio z przeszukiwalną historią.
+Aplikacja wspierająca lekarzy patomorfologów w nagrywaniu głosowych notatek i generowaniu strukturalnych opisów makroskopowych.
 
 ## Architektura
 
