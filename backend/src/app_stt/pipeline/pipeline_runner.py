@@ -1,9 +1,9 @@
 """
 Szybki test pipeline'u — uruchom z folderu backend/src/app_stt/pipeline:
-    python test_pipeline.py
+    python pipeline_runner.py
 
 Lub z backend/src/:
-    python -m app_stt.pipeline.test_pipeline
+    python -m app_stt.pipeline.pipeline_runner
 
 Wymagania:
     - OPENROUTER_API_KEY w pliku .env (lub zmiennej środowiskowej)
@@ -36,7 +36,7 @@ def _setup_logging():
     logging.basicConfig(handlers=[logging.StreamHandler()], level=logging.INFO)
 
 
-def test_ner_split(transcription = None):
+def run_ner_split(transcription = None):
     print("\n=== TEST: NER Split ===")
     from app_stt.pipeline.stages.ner.split import SplitNERStrategy
 
@@ -51,7 +51,7 @@ def test_ner_split(transcription = None):
     return result
 
 
-def test_ner_chained(transcription = None):
+def run_ner_chained(transcription = None):
     print("\n=== TEST: NER Chained ===")
     from app_stt.pipeline.stages.ner.chained import ChainedNERStrategy
 
@@ -68,7 +68,7 @@ def test_ner_chained(transcription = None):
     return result
 
 
-def test_preprocessing(audio_path: str):
+def run_preprocessing(audio_path: str):
     print(f"\n=== TEST: Preprocessing ({audio_path}) ===")
     from app_stt.pipeline.config import PipelineConfig
     from app_stt.pipeline.stages.preprocessing import AudioPreprocessor
@@ -83,7 +83,7 @@ def test_preprocessing(audio_path: str):
     return result
 
 
-def test_rag(ner_extraction_path: str):
+def run_rag(ner_extraction_path: str):
     print(f"\n=== TEST: RAG ({ner_extraction_path}) ===")
     _setup_logging()
     
@@ -110,7 +110,7 @@ def test_rag(ner_extraction_path: str):
     return results
 
 
-def test_answerer():
+def run_answerer():
     from app_stt.pipeline import PipelineConfig
     from app_stt.pipeline.stages.ner import ExtractionResult
     from app_stt.pipeline.stages.answerer import NoFillAnswerer
@@ -192,7 +192,7 @@ def test_answerer():
     print("✓ Answerer passed")
 
 
-def test_full_pipeline(audio_path: str):
+def run_full_pipeline(audio_path: str):
     print(f"\n=== TEST: Full Pipeline ({audio_path}) ===")
     _setup_logging()
     import pprint
@@ -228,24 +228,24 @@ if __name__ == "__main__":
     args = parser.parse_args()
 
     if args.test in ("ner", "split", "all"):
-        test_ner_split(args.transcript)
+        run_ner_split(args.transcript)
 
     if args.test in ("ner", "chained", "all"):
-        test_ner_chained(args.transcript)
+        run_ner_chained(args.transcript)
 
     if args.test in ("preprocessing", "all") and args.audio:
-        test_preprocessing(args.audio)
+        run_preprocessing(args.audio)
 
     if args.test in ("answerer", "all"):
-        test_answerer()
+        run_answerer()
         
     if args.test in ("rag", "all") and args.ner_extraction_path:
-        test_rag(args.ner_extraction_path)
+        run_rag(args.ner_extraction_path)
 
     if args.test == "full":
         if not args.audio:
             print("ERROR: --audio required for full pipeline test")
             sys.exit(1)
-        test_full_pipeline(args.audio)
+        run_full_pipeline(args.audio)
 
     print("\n✓ All requested tests passed")
