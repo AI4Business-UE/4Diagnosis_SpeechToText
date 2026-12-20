@@ -134,6 +134,18 @@ Domyślny zestaw testów nie wymaga kluczy API ani dostępu do sieci. Testy inte
 pytest -m integration
 ```
 
+#### Hook pre-commit
+
+Repozytorium zawiera lokalny hook `pre-commit`, który przy każdym commicie uruchamia pełne zestawy testów jednostkowych: backendu (`pytest` z pominięciem testów `integration`), frontendu `app` oraz rozszerzenia `extension` (`bun run test`, bez testów e2e). Testy działają na bieżącym drzewie roboczym i trwają około 25 sekund; przy porażce commit jest przerywany.
+
+Aby włączyć hook w danym klonie repozytorium (wymagane raz na klon):
+
+```bash
+./scripts/install-git-hooks.sh
+```
+
+Skrypt ustawia lokalne `core.hooksPath` na `.githooks`. Hook korzysta z `backend/venv/bin/python` (lub `pytest` z `PATH`) oraz z zainstalowanych zależności frontendowych (`bun install` w `app/` i `extension/`).
+
 ### ✅ Weryfikacja działania
 
 Po uruchomieniu obu części sprawdź czy wszystko działa:
