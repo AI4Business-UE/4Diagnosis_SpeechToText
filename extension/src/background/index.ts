@@ -80,6 +80,7 @@ async function handleRequest(
 
   const targetTab = tabs[0];
   let report: TransferReport;
+  const timeout = createTimeout("Strona docelowa nie odpowiada");
   try {
     const response = (await Promise.race([
       sendMessageToTab<{ results: FieldResult[] }>(targetTab.id as number, {
@@ -89,7 +90,7 @@ async function handleRequest(
         mapping: profile.mapping,
         fields,
       }),
-      timeout("Strona docelowa nie odpowiada"),
+      timeout.promise,
     ])) as { results: FieldResult[] };
 
     report = buildReport({
@@ -100,15 +101,20 @@ async function handleRequest(
       results: response.results,
       fields,
     });
-  } catch {
+  } catch (error) {
     report = errorReport({
       transferId,
       timestamp: new Date().toISOString(),
       durationMs: Date.now() - startedAt,
       targetUrl: targetTab.url,
       // Chrome's own rejection strings are English; keep user-facing details Polish.
-      detail: "Strona docelowa nie odpowiada",
+      detail:
+        error instanceof TargetTimeoutError
+          ? error.message
+          : "Odśwież stronę docelową i spróbuj ponownie.",
     });
+  } finally {
+    timeout.cancel();
   }
 
   await finish(senderTabId, report);
@@ -130,10 +136,14 @@ async function appendHistory(report: TransferReport): Promise<void> {
   await storageSet({ [HISTORY_STORAGE_KEY]: history.slice(0, HISTORY_LIMIT) });
 }
 
-function timeout(message: string): Promise<never> {
-  return new Promise((_, reject) => {
-    setTimeout(() => reject(new Error(message)), TARGET_TIMEOUT_MS);
+class TargetTimeoutError extends Error {}
+
+function createTimeout(message: string): { promise: Promise<never>; cancel: () => void } {
+  let timer: ReturnType<typeof setTimeout>;
+  const promise = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new TargetTimeoutError(message)), TARGET_TIMEOUT_MS);
   });
+  return { promise, cancel: () => clearTimeout(timer) };
 }
 
 chrome.runtime.onMessage.addListener((message, sender) => {
