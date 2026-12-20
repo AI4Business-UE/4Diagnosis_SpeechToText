@@ -23,9 +23,6 @@ def prepare_runtime(args: Any) -> EvaluationRuntime:
     if str(source_dir) not in sys.path:
         sys.path.insert(0, str(source_dir))
     os.environ.setdefault("DJANGO_SETTINGS_MODULE", "stt.settings")
-    # Prevent AppSttConfig.ready() from constructing the web application's singleton
-    # pipeline while still allowing the STT stage to read the Keyword model.
-    os.environ["TESTING"] = "1"
     import django
 
     django.setup()
